@@ -1,0 +1,33 @@
+# Builds the simulator on a clean machine and runs every check that needs no graphics card.
+# It only reports; it publishes nothing.
+name: Build and check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+      - name: Physics against the reference numbers
+        run: |
+          bin\TurbofanRT.exe simcheck tests\reference-timeline.txt
+          if ($LASTEXITCODE) { exit 1 }
+          bin\TurbofanRT.exe cyclecheck tests\reference-cycle.txt
+      - name: Starts, surge, bird strike and failures
+        run: bin\TurbofanRT.exe faultcheck
+      - name: Closed parts, no loose or crossing pipes
+        run: bin\TurbofanRT.exe partcheck
+      - name: Sound against published levels
+        run: bin\TurbofanRT.exe sound check

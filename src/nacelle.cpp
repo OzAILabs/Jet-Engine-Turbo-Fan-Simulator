@@ -1,0 +1,76 @@
+// The outside: inlet, fan case, cowl doors, thrust reverser, core cowl. Everything is hollow, as on the real one: thin skins on
+// frames, sound-absorbing honeycomb where air passes, bulkheads between. Sizes are estimates from public photographs. [EST]
+#include "mesh.h"
+extern const float XH, RHL, AI, BI, AO, BO;
+static const int NT = 720;
+// An outward-facing sheet runs aft; one that faces the air inside runs forward.
+static void skinOut(Mesh& m, u32 a, u32 b, float (*f)(float), float x0, float x1, float t, int nu, int nth = NT, float sink = 0) { sheet(m, a, b, [=](float u) { float x = lerp(x0, x1, u); return v2{x, f(x) - sink}; }, t, nu, nth); }
+static void skinIn(Mesh& m, u32 a, u32 b, float (*f)(float), float x0, float x1, float t, int nu, int nth = NT, float sink = 0) { sheet(m, a, b, [=](float u) { float x = lerp(x1, x0, u); return v2{x, f(x) + sink}; }, t, nu, nth); }
+// A frame ring: a Z of sheet metal standing on the inside of a skin.
+static void hoop(Mesh& m, u32 mat, float x, float r, float h, float w) { turn(m, mat, {{x, r}, {x, r - h}, {x + w, r - h}, {x + w, r - h + .004f}, {x + .004f, r - h + .004f}, {x + .004f, r}}, 256); }
+void buildNacelle(Scene& s) {
+  const float XM = -1.075f, XO = -1.245f; // where the bare metal lip ends, inside and outside
+  { Part& p = s.add("lip", "Inlet lip (heated against ice)", L_NACELLE, MO_INLET, S_FIX, C_NACELLE); const float ai = acosf(1 - (XM - XH) / AI), ao = acosf(1 - (XO - XH) / AO); Mesh o;
+    auto pr = [=](float u) { float a = lerp(-ai, ao, u); return a < 0 ? v2{XH + AI * (1 - cosf(a)), RHL + BI * sinf(a)} : v2{XH + AO * (1 - cosf(a)), RHL + BO * sinf(a)}; }; float L = 0; { v2 q = pr(0); for (int k = 1; k <= 400; k++) { v2 a = pr(k / 400.f * ai / (ai + ao)); L += hypotf(a.x - q.x, a.y - q.y); q = a; } }
+    sheet(o, M_LIP, M_PRIMER, pr, .006f, 180, NT, -L); for (auto& q : o.v) if (q.mat == M_LIP) q.uv.x = -q.uv.x; p.m.add(o);
+    std::vector<v3> c; for (int k = 0; k < 48; k++) c.push_back(cyl(-1.33f, 1.795f, k / 48.f * 2 * PI)); pipe(p.m, M_DUCT, c, .024f, 16, true, 4); // the hot-air ring that keeps ice off
+    for (int k = 0; k < 36; k++) { float a = (k + .5f) / 36 * 2 * PI; rod(p.m, M_GREY, cyl(-1.31f, 1.795f, a), cyl(-1.105f, 1.80f, a), .006f, .006f, 8); } }
+  { Part& p = s.add("inlet", "Inlet cowl", L_NACELLE, MO_INLET, S_FIX, C_NACELLE);
+    skinIn(p.m, M_BARREL, M_HONEY, innerR, XM, -.455f, .036f, 40, NT, .0008f); skinOut(p.m, M_COWL, M_PRIMER, outerR, XO, -.133f, .008f, 60);
+    turn(p.m, M_PRIMER, {{-1.245f, outerR(-1.24f) - .009f}, {-1.10f, innerR(-1.09f) + .008f}, {-1.092f, innerR(-1.09f) + .008f}, {-1.236f, outerR(-1.235f) - .009f}}, 360); // the sloping front bulkhead closes the heated lip
+    turn(p.m, M_PRIMER, {{-.46f, innerR(-.46f) + .036f}, {-.452f, innerR(-.46f) + .036f}, {-.140f, outerR(-.14f) - .009f}, {-.148f, outerR(-.14f) - .009f}}, 360); // aft bulkhead
+    for (float x : {-.98f, -.72f, -.47f}) hoop(p.m, M_PRIMER, x, outerR(x) - .007f, .055f, .028f); for (float x : {-.86f, -.62f}) turn(p.m, M_PRIMER, {{x, innerR(x) + .036f}, {x + .004f, innerR(x) + .036f}, {x + .004f, innerR(x) + .085f}, {x + .026f, innerR(x) + .085f}, {x + .026f, innerR(x) + .089f}, {x, innerR(x) + .089f}}, 256);
+    for (int k = 0; k < 24; k++) { float a = (k + .5f) / 24 * 2 * PI; rod(p.m, M_PRIMER, cyl(-.85f, innerR(-.85f) + .085f, a), cyl(-.97f, outerR(-.97f) - .06f, a), .009f, .009f, 10); rod(p.m, M_PRIMER, cyl(-.61f, innerR(-.6f) + .085f, a), cyl(-.72f, outerR(-.72f) - .06f, a), .009f, .009f, 10); }
+    flange(p.m, M_ALU, -.448f, innerR(-.45f) + .036f, .030f, .008f, 60, .006f, 256); }
+  { Part& p = s.add("fancase", "Fan case with Kevlar containment belt", L_STRUCT, MO_FANCASE, S_FIX, C_NACELLE); Mesh& m = p.m;
+    auto seg = [&](float a, float b, u32 mat, float sink, float t, int nu = 6) { skinIn(m, mat, M_ALU, innerR, a, b, t, nu, NT, sink); };
+    seg(-.4545f, -.4055f, M_EDGESEAL, -.0012f, .035f); seg(-.4045f, -.3925f, M_SEAL, .007f, .027f, 2); seg(-.3915f, -.1855f, M_DARKRING, .0012f, .033f, 20); seg(-.1845f, -.1655f, M_SEAL, .010f, .024f, 2);
+    skinIn(m, M_ABRADE, M_ALU, [](float x) { return std::max(innerR(x), 1.6355f); }, -.1645f, .520f, .032f, 40); skinIn(m, M_OGV, M_HONEY, ductR, .521f, 1.2995f, .036f, 40);
+    turn(m, M_ALU, {{-.44f, 1.655f}, {-.44f, 1.71f}, {-.425f, 1.71f}, {-.42f, 1.682f, .004f}, {-.32f, 1.684f, .003f}, {.60f, 1.690f, .003f}, {.61f, 1.735f}, {.622f, 1.735f}, {.632f, 1.690f, .004f}, {.82f, 1.690f, .004f}, {.826f, 1.725f}, {.838f, 1.725f}, {.844f, 1.690f, .004f}, {1.04f, 1.692f, .004f}, {1.046f, 1.725f}, {1.058f, 1.725f}, {1.064f, 1.692f, .004f}, {1.285f, 1.694f}, {1.285f, 1.755f}, {1.30f, 1.755f}, {1.30f, 1.676f}, {.52f, 1.674f}, {-.40f, 1.669f}, {-.40f, 1.655f}}, 360);
+    turn(m, M_KEVLAR, {{-.31f, 1.6845f}, {-.30f, 1.742f, .012f}, {.57f, 1.750f, .012f}, {.59f, 1.6905f}}, 360);
+    for (int k = 0; k < 66; k++) for (int j = 0; j < 2; j++) { float a = (k + .5f + (j ? .16f : -.16f)) / 66 * 2 * PI, x = j ? -.232f : -.335f; bolt(m, cyl(x, innerR(x) + .0012f, a), -cyl(0, 1, a), .0068f, .0042f, M_BRASS); }
+    for (int k = 0; k < 72; k++) { float a = (k + .5f) / 72 * 2 * PI; bolt(m, cyl(-.44f, 1.692f, a), {-1, 0, 0}, .006f, .009f, M_BOLT); bolt(m, cyl(1.285f, 1.735f, a), {-1, 0, 0}, .006f, .009f, M_BOLT); } }
+  { Part& p = s.add("ogv", "Outlet guide vanes", L_STATOR, MO_FANCASE, S_FIX, C_VANE); Row r{42, {.94f, 1.02f, .27f, -26, -40, .075f}, {1.66f, 1.03f, .27f, -21, -36, .07f}, M_OGV, 24, 24}; r.in = coreCowlR; r.out = ductR; r.gapIn = -.004f; r.gapOut = -.004f; blades(p.m, r); }
+  { Part& p = s.add("struts", "Fan frame struts", L_STRUCT, MO_FRAME, S_FIX, C_VANE); Row r{8, {.98f, 1.66f, .46f, 0, 0, .115f}, {1.66f, 1.69f, .42f, 0, 0, .115f}, M_OGV, 14, 22}; r.phase = 0; r.in = coreCowlR; r.out = ductR; r.gapIn = -.006f; r.gapOut = -.006f; blades(p.m, r); }
+  { Part& p = s.add("fancowl", "Fan cowl doors", L_NACELLE, MO_FANCOWL, S_FIX, C_NACELLE); skinOut(p.m, M_COWL, M_PRIMER, outerR, -.1295f, 1.2965f, .008f, 60); }
+  { Part& p = s.add("cowlframes", "Fan cowl frames", L_NACELLE, MO_FANCOWL, S_FIX, C_NACELLE); for (float x : {.02f, .30f, .58f, .86f, 1.14f}) hoop(p.m, M_PRIMER, x, outerR(x) - .007f, .045f, .026f);
+    for (int k = 0; k < 28; k++) { float a = (k + .5f) / 28 * 2 * PI; for (int j = 0; j < 4; j++) { float x = .05f + j * .28f; M34 f = frameX(cyl(x + .125f, outerR(x) - .022f, a), {1, 0, 0}, cyl(0, 1, a)); box(p.m, M_PRIMER, f, {.122f, .014f, .003f}, .001f, 1); } } }
+  { Part& p = s.add("sleeve", "Thrust reverser sleeve", L_NACELLE, MO_REVERSER, S_FIX, C_NACELLE); skinOut(p.m, M_COWL, M_PRIMER, outerR, 1.3035f, 4.05f, .008f, 120); skinIn(p.m, M_OGV, M_HONEY, ductR, 1.50f, 4.05f, .030f, 80);
+    turn(p.m, M_CORE, {{4.0495f, 1.704f}, {4.0495f, 1.7355f}, {4.0555f, 1.733f}, {4.0555f, 1.7065f}}, 360); for (float x : {2.45f, 2.85f, 3.25f}) turn(p.m, M_PRIMER, {{x, ductR(x) + .029f}, {x + .005f, ductR(x) + .029f}, {x + .005f, outerR(x) - .007f}, {x, outerR(x) - .007f}}, 256);
+    for (float x : {1.42f, 1.75f, 2.10f, 3.60f}) hoop(p.m, M_PRIMER, x, outerR(x) - .007f, .035f, .024f); }
+  { Part& p = s.add("chevrons", "Sawtooth nozzle edge", L_NACELLE, MO_REVERSER, S_FIX, C_NACELLE); // the 787's engines have it, the GE90 does not; kept as an extra
+    const int T = 18; auto L = [](float w) { float a = fabsf(w * 2 - 1); return .012f + .30f * powf(1 - a, 1.05f) * (1 - .12f * a); }; for (int k = 0; k < T; k++) { auto P = [=](float u, float w, bool out) { float x = 4.052f + L(w) * u, a = (k + w) * 2 * PI / T, d = x - 4.052f, r0 = 1.7345f - .16f * d - .10f * d * d, th = lerp(.026f, .004f, u); return cyl(x, out ? r0 : r0 - th, a); };
+      patch(p.m, 16, 24, M_COWL, [=](float u, float w) { v3 q = P(u, w, true); return SP{q, {q.x, atan2f(q.y, q.z)}}; }); patch(p.m, 16, 24, M_CORE, [=](float u, float w) { v3 q = P(u, w, false); return SP{q, {q.x, atan2f(q.y, q.z)}}; }, true); patch(p.m, 1, 24, M_CORE, [=](float u, float w) { return SP{lerp(P(1, w, true), P(1, w, false), u), {u, w}}; }); patch(p.m, 1, 24, M_CORE, [=](float u, float w) { return SP{lerp(P(0, w, false), P(0, w, true), u), {u, w}}; }); } }
+  { Part& p = s.add("reverser", "Reverser cascades and actuators", L_NACELLE, MO_REVERSER, S_FIX, C_NACELLE); Mesh& m = p.m; // turning vanes that send the fan air forwards when the sleeve slides back
+    turn(m, M_PRIMER, {{1.31f, 1.70f}, {1.36f, 1.70f}, {1.42f, 1.78f}, {1.42f, 1.92f}, {1.31f, 1.92f}}, 256); turn(m, M_ALUDARK, {{2.24f, 1.80f}, {2.275f, 1.80f}, {2.275f, 1.875f}, {2.24f, 1.875f}}, 256);
+    for (int k = 0; k < 11; k++) { float x = 1.46f + k * .07f; turn(m, M_ALUDARK, {{x, 1.802f, .001f}, {x + .005f, 1.802f, .001f}, {x - .020f, 1.866f, .001f}, {x - .026f, 1.866f, .001f}}, 256); }
+    for (int k = 0; k < 48; k++) { float a = (k + .5f) / 48 * 2 * PI; box(m, M_ALUDARK, frameX(cyl(1.83f, 1.834f, a), {1, 0, 0}, cyl(0, 1, a)), {.415f, .034f, .0035f}, .001f, 1); }
+    for (int k = 0; k < 6; k++) { float a = (k * 60 + 22) * DEG; rod(m, M_SHAFT, cyl(1.42f, 1.905f, a), cyl(2.50f, 1.885f, a), .013f); rod(m, M_ALU, cyl(1.42f, 1.905f, a), cyl(1.80f, 1.898f, a), .026f); } }
+  { Part& p = s.add("bifurcation", "Service fairings across the fan duct", L_NACELLE, MO_REVERSER, S_FIX, C_NACELLE); // top and bottom walls that carry pipes, cables and the pylon through the cold stream
+    for (int k = 0; k < 2; k++) { float a = k ? PI / 2 : -PI / 2; patch(p.m, 40, 72, M_OGV, [=](float u, float w) { float c = w < .5f ? 1 - w * 2 : w * 2 - 1, sg = w < .5f ? -1.f : 1.f, h = .12f * (c < .28f ? sqrtf(sat(1 - powf(1 - c / .28f, 2))) : 1 - .92f * smooth(.45f, 1, c)); float x = lerp(1.92f, 3.95f, c), r = lerp(coreCowlR(x) - .01f, ductR(x) + .012f, u); return SP{cyl(x, r, a + sg * h / r), {u, c * sg * 2}}; }); } }
+  { Part& p = s.add("corecowl", "Core cowl", L_NACELLE, MO_CORECOWL, S_FIX, C_CORECOWL); skinOut(p.m, M_CORE, M_FOIL, coreCowlR, 2.012f, 5.84f, .009f, 110, 512); }
+  { Part& p = s.add("coreframes", "Core cowl frames", L_NACELLE, MO_CORECOWL, S_FIX, C_CORECOWL); for (float x : {2.04f, 2.45f, 2.9f, 3.4f, 3.9f, 4.4f, 4.9f, 5.35f}) hoop(p.m, M_GREY, x, coreCowlR(x) - .008f, .026f, .018f); }
+}
+
+// ---- pieces for the failures. They lie exactly where the whole part was and stay hidden until something breaks. ----------------------
+static float rj(u32 a, u32 b) { u32 v = a * 7919u + b * 104729u + 17; v = v * 747796405u + 2891336453u; v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u; return float((v >> 22u) ^ v) * 2.3283064e-10f; }
+// One ragged panel of a skin: four jittered corners in (x, angle), bent to the surface, with real thickness.
+static void shard(Mesh& m, u32 out, u32 in, float (*f)(float), const v2 c[4], float t) {
+  auto P = [=](float u, float w, float d) { float x = lerp(lerp(c[0].x, c[1].x, u), lerp(c[3].x, c[2].x, u), w), a = lerp(lerp(c[0].y, c[1].y, u), lerp(c[3].y, c[2].y, u), w); return cyl(x, f(x) - d, a); }; const int N = 9;
+  patch(m, N, N, out, [=](float u, float w) { v3 p = P(u, w, 0); return SP{p, {p.x, atan2f(p.y, p.z)}}; }); patch(m, N, N, in, [=](float u, float w) { v3 p = P(u, w, t); return SP{p, {p.x, atan2f(p.y, p.z)}}; }, true);
+  patch(m, N, 1, out, [=](float u, float w) { return SP{P(u, 0, (1 - w) * t), {u, w}}; }); patch(m, N, 1, out, [=](float u, float w) { return SP{P(u, 1, w * t), {u, w}}; }); patch(m, 1, N, out, [=](float u, float w) { return SP{P(0, w, (1 - u) * t), {u, w}}; }); patch(m, 1, N, out, [=](float u, float w) { return SP{P(1, w, u * t), {u, w}}; });
+}
+static void shatter(Scene& s, const char* id, const char* nm, u32 out, u32 in, float (*f)(float), float x0, float x1, int nx, int na, float t, int cut, int mod) {
+  auto at = [=](int i, int j) { float jx = (i > 0 && i < nx) ? (rj(i * 31 + (j % na), 5) - .5f) * .62f : 0, ja = (rj(i * 57 + (j % na), 9) - .5f) * .62f; return v2{lerp(x0, x1, (i + jx) / nx), (j + ja) * 2 * PI / na}; };
+  for (int i = 0; i < nx; i++) for (int j = 0; j < na; j++) { v2 c[4] = {at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)}; Part& p = s.add((std::string(id) + std::to_string(i * na + j)).c_str(), nm, L_NACELLE, mod, S_FIX, cut); shard(p.m, out, in, f, c, t); v3 q = cyl((x0 + x1) * .5f, 1, 0); (void)q; float mx = 0, ma = 0; for (auto& k : c) { mx += k.x / 4; ma += k.y / 4; } p.axP = cyl(mx, f(mx), ma); }
+}
+static float sleeveIn(float x) { return ductR(x) + .030f; }
+void buildWreckage(Scene& s) {
+  { Part& p = s.add("sleevefore", "Thrust reverser sleeve", L_NACELLE, MO_REVERSER, S_FIX, C_NACELLE); skinOut(p.m, M_COWL, M_PRIMER, outerR, 1.3035f, 3.05f, .008f, 80); skinIn(p.m, M_OGV, M_HONEY, ductR, 1.50f, 3.05f, .030f, 50); for (float x : {2.45f, 2.85f, 3.25f}) turn(p.m, M_PRIMER, {{x, ductR(x) + .029f}, {x + .005f, ductR(x) + .029f}, {x + .005f, outerR(x) - .007f}, {x, outerR(x) - .007f}}, 256); }
+  shatter(s, "sleevebit", "Thrust reverser sleeve", M_COWL, M_PRIMER, outerR, 3.05f, 4.05f, 3, 26, .008f, C_NACELLE, MO_REVERSER); shatter(s, "ductbit", "Thrust reverser sleeve", M_HONEY, M_OGV, sleeveIn, 3.05f, 4.05f, 3, 20, .030f, C_NACELLE, MO_REVERSER);
+  shatter(s, "cowlbit", "Fan cowl doors", M_COWL, M_PRIMER, outerR, -.1295f, 1.2965f, 4, 24, .008f, C_NACELLE, MO_FANCOWL);
+  skinOut(s.add("cowlfore", "Core cowl", L_NACELLE, MO_CORECOWL, S_FIX, C_CORECOWL).m, M_CORE, M_FOIL, coreCowlR, 2.012f, 3.50f, .009f, 50, 512); skinOut(s.add("cowlaft", "Core cowl", L_NACELLE, MO_CORECOWL, S_FIX, C_CORECOWL).m, M_CORE, M_FOIL, coreCowlR, 4.80f, 5.84f, .009f, 40, 512); shatter(s, "corebit", "Core cowl", M_CORE, M_FOIL, coreCowlR, 3.50f, 4.80f, 4, 22, .009f, C_CORECOWL, MO_CORECOWL);
+  for (int k = 0; k < 3; k++) { Part& p = s.add(("diskbit" + std::to_string(k)).c_str(), "Piece of the turbine disk", L_ROTOR, MO_HPT, S_FIX, C_NONE); float a0 = (k * 120 + 3) * DEG, a1 = (k * 120 + 114 + 5 * k % 7) * DEG, x = 3.942f, rb = .172f, rr = .40f; turn(p.m, M_NICKEL, {{x - .048f, rb, .003f}, {x + .048f, rb, .003f}, {x + .048f, rb + .075f, .006f}, {x + .012f, rb + .12f, .02f}, {x + .011f, rr - .05f, .02f}, {x + .034f, rr - .028f, .004f}, {x + .034f, rr, .0015f}, {x - .034f, rr, .0015f}, {x - .034f, rr - .028f, .004f}, {x - .011f, rr - .05f, .02f}, {x - .012f, rb + .12f, .02f}, {x - .048f, rb + .075f, .006f}}, 192, {}, a0, a1);
+    Row r{1, {.398f, 3.912f, .062f, 20, -92, .19f}, {.505f, 3.912f, .062f, 34, -70, .13f}, M_HOTNI, 10, 14}; Mesh b; blades(b, r); for (int j = 0; j < 64; j++) { float a = j / 64.f * 2 * PI; if (a > a0 + .06f && a < a1 - .06f && rj(j, 77) > .22f) p.m.add(b, spinX(a)); } p.axP = cyl(x, .32f, (a0 + a1) * .5f); }
+  for (int k = 0; k < 26; k++) { bool hot = k >= 12; Part& p = s.add(((hot ? "hotbit" : "bladebit") + std::to_string(k)).c_str(), hot ? "Turbine fragments" : "Fan blade fragments", hot ? L_DETAIL : L_ROTOR, hot ? MO_HPT : MO_FAN, S_FIX, C_NONE); float sz = hot ? .035f + .05f * rj(k, 1) : .10f + .22f * rj(k, 2); std::vector<v2> o; int n = 5 + int(3 * rj(k, 3)); for (int j = 0; j < n; j++) { float a = (j + .7f * (rj(k, 20 + j) - .5f)) / n * 2 * PI, r = sz * (.55f + .6f * rj(k, 40 + j)); o.push_back({r * cosf(a) * 1.4f, r * sinf(a) * .8f}); } M34 f; f.m[0][3] = hot ? 3.94f : .15f; f.m[1][3] = 0; prism(p.m, hot ? M_HOTNI : M_BLADE, f, o, hot ? .010f : .022f, .002f); for (auto& v : p.m.v) if (!hot) { v.uv = {.5f, .2f}; } p.axP = {hot ? 3.945f : .16f, 0, 0}; }
+}

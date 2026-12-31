@@ -1,0 +1,1 @@
+hide,scene=idle,mode=cut,cam=turbine,run=1.6,times=turbine,cam=burner,run=1.6,times=burner,cam=cut,run=1.6,times=cut,mode=full,cam=ramp,run=1.6,times=ramp,cam=plane,run=1.5,times=plane,mode=glass,cam=cut,run=1.5,times=glass

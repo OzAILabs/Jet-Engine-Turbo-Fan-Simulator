@@ -1,0 +1,18 @@
+// Moving specks that show where air, fuel and oil go. Every speck rides a path worked out on the processor; it is drawn as a short streak,
+// hidden when something stands in front of it. push[0].x: 0 wipe the layers, 1 draw; yzw the three colour layers; push[1]: x samples, y paths, z depth guide, w number of paths.
+#include "common.hlsli"
+struct S { float4 a, c; };                                                 // ring paths: x, inner radius, outer radius, swirl angle; line paths: xyz, radius of the bundle. c: colour, brightness
+struct P { uint kind, first, count, start; float speed, size, len, phase; }; // kind 0 ring, 1 line
+float4 project(float3 p) { float3 r = p - camP; float z = dot(r, camF); return float4((float2(dot(r, camR) / (z * tanH * aspect), dot(r, camU) / (z * tanH)) - float2(shiftX, shiftY)) * float2(.5, -.5) + .5, z, length(r)); }
+[numthreads(64, 1, 1)] void main(uint3 id : SV_DispatchThreadID) {
+  RWTexture2D<uint> R = ResourceDescriptorHeap[push[0].y], G = ResourceDescriptorHeap[push[0].z], B = ResourceDescriptorHeap[push[0].w];
+  if (push[0].x == 0) { if (id.x < W && id.y < H) { R[id.xy] = 0; G[id.xy] = 0; B[id.xy] = 0; } return; }
+  StructuredBuffer<S> Q = ResourceDescriptorHeap[push[1].x]; StructuredBuffer<P> K = ResourceDescriptorHeap[push[1].y]; Texture2D<float4> Z = ResourceDescriptorHeap[push[1].z]; uint n = id.x; P k = (P)0; uint w = 0; for (; w < push[1].w; w++) { k = K[w]; if (n >= k.start && n < k.start + k.count) break; } if (w == push[1].w) return;
+  rngInit(uint2(n - k.start, w), 77); float s0 = rnd(), f = rnd(), th = rnd() * 2 * PI, g = rnd(), t = frac(s0 + fx[7].y * k.speed * (.92 + .16 * g) + k.phase); float3 e[2]; float4 col = 0;
+  for (int i = 0; i < 2; i++) { float u = saturate(t - i * k.len) * 127; uint a = min(uint(u), 126u); float m = u - a; S A = Q[k.first + a], C = Q[k.first + a + 1]; float4 v = lerp(A.a, C.a, m); if (!i) col = lerp(A.c, C.c, m); if (k.kind == 0) { float rr = sqrt(lerp(v.y * v.y, v.z * v.z, .02 + .96 * f)); e[i] = float3(v.x, rr * sin(th + v.w), rr * cos(th + v.w)); } else { float2 o = sqrt(f) * v.w * float2(cos(th), sin(th)); e[i] = v.xyz + float3(o.x * .4, o.y, o.x); } }
+  col.a *= smoothstep(0, .03, t) * smoothstep(1, .95, t); if (col.a <= .002) return; if (sectMask && dot(sect.xyz, e[0]) > sect.w) return; if (k.kind == 1 && dot(cutA[3].xyz, e[0]) > cutA[3].w && dot(cutB[3].xyz, e[0]) > cutB[3].w) return; // nothing hangs in the air where the engine is cut away
+  float4 a = project(e[0]), b = project(e[1]); if (a.z < .05 || b.z < .05) return; float2 pa = a.xy * float2(W, H), pb = b.xy * float2(W, H); float L = length(pa - pb); if (any(pa < -60) || any(pa > float2(W, H) + 60) || L > .37 * H) return;
+  float rad = clamp(k.size * H / (2 * tanH * a.z), .75, 3.6 * max(1, H / 1080.0)); int steps = clamp(int(L / max(rad * .8, .7)) + 1, 1, 120); float br = col.a * min(1, k.size * H / (2 * tanH * a.z) / .75) / pow(steps, .35);
+  for (int j = 0; j < steps; j++) { float m = steps > 1 ? j / float(steps - 1) : 0; float2 p = lerp(pa, pb, m); float d = lerp(a.w, b.w, m); int2 c = int2(p); if (any(c < 0) || c.x >= int(W) || c.y >= int(H)) continue; if (Z[uint2((c + .5) / float2(W, H) * lowSize)].z < d - .03) continue; int q = int(ceil(rad * 1.6)); float fade = br * (1 - .85 * m);
+    for (int y = -q; y <= q; y++) for (int x = -q; x <= q; x++) { int2 z = c + int2(x, y); if (any(z < 0) || z.x >= int(W) || z.y >= int(H)) continue; float2 o = z + .5 - p; float v = exp(-dot(o, o) / (rad * rad) * 1.8) * fade; if (v < .004) continue; uint3 add = uint3(col.rgb * v * 4096); InterlockedAdd(R[z], add.x); InterlockedAdd(G[z], add.y); InterlockedAdd(B[z], add.z); } }
+}

@@ -1,0 +1,13 @@
+bin/
+build/
+shots/
+reference/
+*.pdb
+*.ilk
+*.obj
+pictures/
+listen/
+
+# film footage and release packages
+film/
+release/
