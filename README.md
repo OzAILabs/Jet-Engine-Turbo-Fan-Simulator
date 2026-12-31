@@ -126,7 +126,7 @@ This is a teaching model. It is **not** manufacturer data, **not** flow simulati
 
 ## Build it yourself
 
-You need the Visual Studio 2022 C++ tools and the Windows SDK (10.0.26100). Nothing is downloaded.
+You need the C++ tools of Visual Studio 2022 or newer and the Windows SDK (10.0.26100). Nothing is downloaded.
 
 ```powershell
 ./build.ps1
@@ -153,8 +153,10 @@ tools/     small Python helpers used during development
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE). **Free** for personal use, study, hobby projects and research, and for schools, universities, charities and public institutions.
-Use it, change it, build on it. **Commercial use needs a separate license**; the contact is in the [LICENSE](LICENSE) file. The source is open to read, but this is not an OSI open-source license.
+**Open to everyone, except for commercial use.** Use it, study it, change it, share it and build on it, for any noncommercial purpose. Pass the license terms and the copyright line along with it.
+**No commercial use** without permission; the contact is in the [LICENSE](LICENSE) file.
+
+The exact terms are the [PolyForm Noncommercial License 1.0.0](LICENSE). Because it rules out commercial use, it is not an "open source" license in the strict sense of the Open Source Initiative.
 One short piece of code comes from others: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Ideas and fixes are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).

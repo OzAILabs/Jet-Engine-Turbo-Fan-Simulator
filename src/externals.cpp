@@ -5,8 +5,8 @@
 static float ck(float h) { return (90 + 30 * h) * DEG; }
 struct C3 { float x, h, r; };                                              // axial place, clock hour, radius
 static std::vector<v3> route(const std::vector<C3>& p, int per = 7) {      // smooth in clock and radius, so a pipe hugs the case
-  std::vector<v3> o; int K = (int)p.size(); auto P = [&](int k) { return p[std::min(std::max(k, 0), K - 1)]; }; auto cr = [](float a, float b, float c, float d, float t) { return .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); };
-  for (int s = 0; s + 1 < K; s++) for (int j = 0; j < per; j++) { float t = float(j) / per; C3 a = P(s - 1), b = P(s), c = P(s + 1), d = P(s + 2); o.push_back(cyl(cr(a.x, b.x, c.x, d.x, t), cr(a.r, b.r, c.r, d.r, t), ck(cr(a.h, b.h, c.h, d.h, t)))); } o.push_back(cyl(p[K - 1].x, p[K - 1].r, ck(p[K - 1].h))); return o;
+  std::vector<v3> o; if (p.empty()) return o; const size_t K = p.size(); std::vector<C3> q; q.reserve(K + 2); q.push_back(p[0]); for (const C3& c : p) q.push_back(c); q.push_back(p[K - 1]); /* the first and last point count twice; written out, because one newer compiler got a clamped index wrong */ auto cr = [](float a, float b, float c, float d, float t) { return .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); };
+  for (size_t s = 0; s + 1 < K; s++) for (int j = 0; j < per; j++) { const float t = float(j) / per; const C3 &a = q[s], &b = q[s + 1], &c = q[s + 2], &d = q[s + 3]; o.push_back(cyl(cr(a.x, b.x, c.x, d.x, t), cr(a.r, b.r, c.r, d.r, t), ck(cr(a.h, b.h, c.h, d.h, t)))); } o.push_back(cyl(p[K - 1].x, p[K - 1].r, ck(p[K - 1].h))); return o;
 }
 static std::vector<v3> join(std::vector<v3> a, const std::vector<v3>& b) { a.insert(a.end(), b.begin(), b.end()); return a; } // two stretches of the same pipe
 static void collar(Mesh& m, u32 mat, v3 p, v3 d, float r, float t, float w) { turn(m, mat, {{-w, r - .0006f}, {w, r - .0006f}, {w, r + t, .0006f}, {-w, r + t, .0006f}}, 20, frameX(p, d)); }

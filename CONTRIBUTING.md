@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for your interest. This is a personal educational project, looked after casually: answers can take a while, and a proposal may be
-turned down without a long explanation. Forking is fine within the terms of the [LICENSE](LICENSE).
+turned down without a long explanation. Forking is welcome for anything noncommercial, see the [LICENSE](LICENSE).
 
 ## The one hard rule: numbers have sources
 
